@@ -246,6 +246,9 @@ func (h *ChatHandler) SendMessage(c *fiber.Ctx) error {
 	var req struct {
 		To      string `json:"to"`
 		Message string `json:"message"`
+		ChatID  string `json:"chatId"`
+		Text    string `json:"text"`
+		Session string `json:"session"`
 	}
 
 	if err := c.BodyParser(&req); err != nil {
@@ -253,14 +256,26 @@ func (h *ChatHandler) SendMessage(c *fiber.Ctx) error {
 	}
 
 	chatId := req.To
+	if chatId == "" {
+		chatId = req.ChatID
+	}
+	message := req.Message
+	if message == "" {
+		message = req.Text
+	}
+	session := req.Session
+	if session == "" {
+		session = "default"
+	}
+
 	if strings.HasSuffix(chatId, "@s.whatsapp.net") {
 		chatId = strings.Replace(chatId, "@s.whatsapp.net", "@c.us", 1)
 	}
 
 	payload := map[string]interface{}{
-		"session": "default",
+		"session": session,
 		"chatId":  chatId,
-		"text":    req.Message,
+		"text":    message,
 	}
 	jsonPayload, _ := json.Marshal(payload)
 

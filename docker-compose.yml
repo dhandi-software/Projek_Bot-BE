@@ -3,7 +3,7 @@ name: projek_bot_be_legacy
 services:
   backend:
     build: .
-    restart: unless-stopped
+    restart: always
     ports:
       - "8080:8080"
     volumes:
@@ -33,12 +33,12 @@ services:
 
   waha:
     image: devlikeapro/waha
-    restart: unless-stopped
+    restart: always
     ports:
       - "3001:3000"
     environment:
       - WHATSAPP_DEFAULT_ENGINE=NOWEB
-      - WAHA_API_KEY=dhandi_waha_secret
+      - WAHA_API_KEY=${WAHA_API_KEY}
       - WHATSAPP_NOWEB_STORE_ENABLED=true
       - WHATSAPP_NOWEB_STORE_FULL_SYNC=true
       - WAHA_NOWEB_STORE_ENABLED=true
@@ -46,7 +46,7 @@ services:
 
   # frontend:
   #   build: ../Bot_FE
-  #   restart: unless-stopped
+  #   restart: always
   #   ports:
   #     - "3000:3000"
   #   environment:
@@ -56,7 +56,7 @@ services:
 
   redis:
     image: redis:7-alpine
-    restart: unless-stopped
+    restart: always
     ports:
       - "6379:6379"
     volumes:

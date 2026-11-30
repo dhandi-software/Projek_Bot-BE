@@ -59,6 +59,8 @@ func InitDatabase(cfg *config.Config) (*gorm.DB, error) {
 	db.Exec("UPDATE orders SET order_number = '' WHERE order_number IS NULL")
 	db.Exec("ALTER TABLE orders ALTER COLUMN order_number DROP NOT NULL")
 	db.Exec("ALTER TABLE orders ALTER COLUMN user_id DROP NOT NULL")
+	db.Exec("ALTER TABLE orders ALTER COLUMN user_id SET DEFAULT ''")
+	db.Exec("UPDATE orders SET user_id = '' WHERE user_id IS NULL")
 	db.Exec("ALTER TABLE orders ALTER COLUMN total_price DROP NOT NULL")
 	db.Exec("ALTER TABLE orders ALTER COLUMN customer_id DROP NOT NULL")
 	db.Exec("ALTER TABLE orders ALTER COLUMN customer_name DROP NOT NULL")
@@ -126,19 +128,76 @@ func seedAdmin(db *gorm.DB) {
 func seedCustomer(db *gorm.DB) {
 	var count int64
 	db.Model(&model.Customer{}).Count(&count)
+	hashedPassword, _ := bcrypt.GenerateFromPassword([]byte("customer123"), bcrypt.DefaultCost)
+
+	defaultCust := model.Customer{
+		Name:                "Kevin Gilbert",
+		Email:               "customer@gmail.com",
+		Phone:               "+1-202-555-0118",
+		Password:            string(hashedPassword),
+		Address:             "Road No. 13/x, House no. 1320/C, Flat No. 5D",
+		Bio:                 "Customer aktif eCommerce",
+		Photo:               "/images/avatar.svg",
+		DisplayName:         "Kevin",
+		Username:            "Kevin Gilbert",
+		SecondaryEmail:      "kevin12345@gmail.com",
+		Country:             "Bangladesh",
+		State:               "Dhaka",
+		ZipCode:             "1207",
+		BillingFirstName:    "Kevin",
+		BillingLastName:     "Gilbert",
+		BillingCompanyName:  "",
+		BillingAddress:      "Road No. 13/x, House no. 1320/C, Flat No. 5D",
+		BillingCountry:      "Bangladesh",
+		BillingState:        "Dhaka",
+		BillingCity:         "Dhaka",
+		BillingZipCode:      "1207",
+		BillingEmail:        "kevin12345@gmail.com",
+		BillingPhone:        "+1-202-555-0118",
+		ShippingFirstName:   "Kevin",
+		ShippingLastName:    "Gilbert",
+		ShippingCompanyName: "",
+		ShippingAddress:     "Road No. 13/x, House no. 1320/C, Flat No. 5D",
+		ShippingCountry:     "Bangladesh",
+		ShippingState:       "Dhaka",
+		ShippingCity:        "Dhaka",
+		ShippingZipCode:     "1207",
+		ShippingEmail:       "kevin12345@gmail.com",
+		ShippingPhone:       "+1-202-555-0118",
+	}
+
 	if count == 0 {
-		hashedPassword, _ := bcrypt.GenerateFromPassword([]byte("customer123"), bcrypt.DefaultCost)
-		
-		cust := model.Customer{
-			Name:     "Customer Dhandi",
-			Email:    "customer@gmail.com",
-			Phone:    "081234567890",
-			Password: string(hashedPassword),
-			Address:  "Jakarta, Indonesia",
-			Bio:      "Setia berbelanja",
-		}
-		db.Create(&cust)
+		db.Create(&defaultCust)
 		log.Println("Akun customer default berhasil dibuat (Email: customer@gmail.com, Password: customer123)")
+	} else {
+		db.Model(&model.Customer{}).Where("email = ? AND (display_name IS NULL OR display_name = '')", "customer@gmail.com").Updates(map[string]interface{}{
+			"display_name":          defaultCust.DisplayName,
+			"username":              defaultCust.Username,
+			"secondary_email":       defaultCust.SecondaryEmail,
+			"country":               defaultCust.Country,
+			"state":                 defaultCust.State,
+			"zip_code":              defaultCust.ZipCode,
+			"billing_first_name":    defaultCust.BillingFirstName,
+			"billing_last_name":     defaultCust.BillingLastName,
+			"billing_company_name":  defaultCust.BillingCompanyName,
+			"billing_address":       defaultCust.BillingAddress,
+			"billing_country":       defaultCust.BillingCountry,
+			"billing_state":         defaultCust.BillingState,
+			"billing_city":          defaultCust.BillingCity,
+			"billing_zip_code":      defaultCust.BillingZipCode,
+			"billing_email":         defaultCust.BillingEmail,
+			"billing_phone":         defaultCust.BillingPhone,
+			"shipping_first_name":   defaultCust.ShippingFirstName,
+			"shipping_last_name":    defaultCust.ShippingLastName,
+			"shipping_company_name": defaultCust.ShippingCompanyName,
+			"shipping_address":      defaultCust.ShippingAddress,
+			"shipping_country":      defaultCust.ShippingCountry,
+			"shipping_state":        defaultCust.ShippingState,
+			"shipping_city":         defaultCust.ShippingCity,
+			"shipping_zip_code":     defaultCust.ShippingZipCode,
+			"shipping_email":        defaultCust.ShippingEmail,
+			"shipping_phone":        defaultCust.ShippingPhone,
+		})
 	}
 }
 

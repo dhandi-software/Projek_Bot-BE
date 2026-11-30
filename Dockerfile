@@ -23,14 +23,11 @@ FROM debian:bookworm-slim
 
 WORKDIR /app
 
-# Install CA certificates for HTTPS (Google Sheets API)
-RUN apt-get update && apt-get install -y ca-certificates && rm -rf /var/lib/apt/lists/*
+# Install CA certificates for HTTPS (Google Sheets API) and wget for healthchecks
+RUN apt-get update && apt-get install -y ca-certificates wget && rm -rf /var/lib/apt/lists/*
 
 # Copy the Pre-built binary file from the previous stage
 COPY --from=builder /app/bot_app .
-COPY --from=builder /app/.env* ./
-# Kita meng-copy credentials.json (jika ada) saat build
-COPY --from=builder /app/credentials.json* ./
 
 # Command to run the executable
 CMD ["./bot_app"]

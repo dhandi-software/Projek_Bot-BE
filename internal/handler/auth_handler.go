@@ -70,7 +70,7 @@ func (h *AuthHandler) Login(c *fiber.Ctx) error {
 	}
 
 	var admin model.Admin
-	if err := h.DB.Where("username = ? OR email = ?", username, username).First(&admin).Error; err == nil {
+	if err := h.DB.Where("username = ?", username).First(&admin).Error; err == nil {
 		if errPass := bcrypt.CompareHashAndPassword([]byte(admin.Password), []byte(password)); errPass == nil {
 			return c.JSON(fiber.Map{
 				"message": "Login admin berhasil",
@@ -171,11 +171,12 @@ func (h *AuthHandler) ResetPassword(c *fiber.Ctx) error {
 
 type ChangePasswordRequest struct {
 	UserID          uint   `json:"userId"`
+	Email           string `json:"email"`
 	CurrentPassword string `json:"currentPassword"`
 	NewPassword     string `json:"newPassword"`
 }
 
-// ChangePassword mengonfirmasi kata sandi saat ini dan merubah kata sandi pengguna
+// ChangePassword verifies current password and updates the customer password
 func (h *AuthHandler) ChangePassword(c *fiber.Ctx) error {
 	var req ChangePasswordRequest
 	if err := c.BodyParser(&req); err != nil || req.CurrentPassword == "" || req.NewPassword == "" {
@@ -190,7 +191,29 @@ func (h *AuthHandler) ChangePassword(c *fiber.Ctx) error {
 		})
 	}
 
-	// 1. Coba verifikasi pada tabel Customer
+	// 1. Try finding customer by Email if provided
+	if req.Email != "" {
+		var customer model.Customer
+		if err := h.DB.Where("email = ?", strings.TrimSpace(req.Email)).First(&customer).Error; err == nil {
+			if errPass := bcrypt.CompareHashAndPassword([]byte(customer.Password), []byte(req.CurrentPassword)); errPass != nil {
+				return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{
+					"message": "Kata sandi saat ini tidak sesuai",
+				})
+			}
+			hashedPassword, err := bcrypt.GenerateFromPassword([]byte(req.NewPassword), bcrypt.DefaultCost)
+			if err != nil {
+				return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{
+					"message": "Gagal memproses kata sandi baru",
+				})
+			}
+			h.DB.Model(&customer).Update("password", string(hashedPassword))
+			return c.JSON(fiber.Map{
+				"message": "Kata sandi berhasil diperbarui!",
+			})
+		}
+	}
+
+	// 2. Try finding customer by UserID
 	if req.UserID > 0 {
 		var customer model.Customer
 		if err := h.DB.First(&customer, req.UserID).Error; err == nil {

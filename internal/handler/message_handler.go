@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"strings"
+	"sync"
 	"time"
 
 	"bot_be/internal/provider"
@@ -17,6 +18,24 @@ import (
 
 	"github.com/gofiber/fiber/v2"
 )
+
+var recentMsgIDs sync.Map
+
+func init() {
+	// Periodic cleanup of cached message IDs older than 10 minutes to prevent memory leak
+	go func() {
+		for {
+			time.Sleep(10 * time.Minute)
+			now := time.Now()
+			recentMsgIDs.Range(func(key, val interface{}) bool {
+				if t, ok := val.(time.Time); ok && now.Sub(t) > 10*time.Minute {
+					recentMsgIDs.Delete(key)
+				}
+				return true
+			})
+		}
+	}()
+}
 
 type MessageHandler struct {
 	Service *service.BotService
@@ -49,7 +68,8 @@ func (h *MessageHandler) HandleWebhook(c *fiber.Ctx) error {
 		return c.SendStatus(fiber.StatusOK)
 	}
 
-	if event == "message" || event == "message.any" {
+	// Strictly accept only "message" event (drop "message.any" to prevent double triggering)
+	if event == "message" {
 		payload, ok := body["payload"].(map[string]interface{})
 		if !ok {
 			return c.SendStatus(fiber.StatusOK)
@@ -58,6 +78,14 @@ func (h *MessageHandler) HandleWebhook(c *fiber.Ctx) error {
 		text, _ := payload["body"].(string)
 		from, _ := payload["from"].(string)
 		id, _ := payload["id"].(string)
+
+		// Message deduplication: Drop identical message IDs received within 10 minutes
+		if id != "" {
+			if _, loaded := recentMsgIDs.LoadOrStore(id, time.Now()); loaded {
+				// Duplicate message ID received, safely ignore to prevent double processing
+				return c.SendStatus(fiber.StatusOK)
+			}
+		}
 
 		// Check if 'from' is an internal LID (e.g. 144998163022079@lid) and convert to real phone JID
 		if strings.HasSuffix(from, "@lid") {
@@ -125,12 +153,52 @@ func (h *MessageHandler) HandleWebhook(c *fiber.Ctx) error {
 			// Forward to n8n Webhook if configured and message is not from self
 			n8nUrl := os.Getenv("N8N_WEBHOOK_URL")
 			if n8nUrl != "" && !isFromMe {
+				if pubURL := GetPublicBackendURL(); pubURL != "" {
+					body["backend_url"] = pubURL
+				}
 				go forwardToN8n(n8nUrl, body)
 			}
 		}
 	}
 
 	return c.SendStatus(fiber.StatusOK)
+}
+
+// GetPublicBackendURL resolves the current backend public URL dynamically.
+// It checks BACKEND_PUBLIC_URL env first, then auto-queries the local ngrok client API.
+func GetPublicBackendURL() string {
+	if envURL := os.Getenv("BACKEND_PUBLIC_URL"); envURL != "" {
+		return strings.TrimRight(envURL, "/")
+	}
+
+	// Auto-detect from local ngrok API (running on host machine)
+	req, err := http.NewRequest("GET", "http://host.docker.internal:4040/api/tunnels", nil)
+	if err == nil {
+		req.Host = "localhost:4040"
+		client := &http.Client{Timeout: 1 * time.Second}
+		resp, err := client.Do(req)
+		if err == nil && resp.StatusCode == http.StatusOK {
+			defer resp.Body.Close()
+			var ngrokResp struct {
+				Tunnels []struct {
+					PublicURL string `json:"public_url"`
+					Proto     string `json:"proto"`
+				} `json:"tunnels"`
+			}
+			if err := json.NewDecoder(resp.Body).Decode(&ngrokResp); err == nil {
+				for _, t := range ngrokResp.Tunnels {
+					if t.Proto == "https" && t.PublicURL != "" {
+						return strings.TrimRight(t.PublicURL, "/")
+					}
+				}
+				if len(ngrokResp.Tunnels) > 0 && ngrokResp.Tunnels[0].PublicURL != "" {
+					return strings.TrimRight(ngrokResp.Tunnels[0].PublicURL, "/")
+				}
+			}
+		}
+	}
+
+	return ""
 }
 
 func forwardToN8n(targetURL string, body map[string]interface{}) {
@@ -147,15 +215,33 @@ func forwardToN8n(targetURL string, body map[string]interface{}) {
 	client := &http.Client{Timeout: 10 * time.Second}
 	resp, err := client.Do(req)
 	if err == nil && resp != nil {
-		resp.Body.Close()
+		defer resp.Body.Close()
+		// Smart Fallback: If test webhook expired (404), auto-fallback to production webhook, or vice versa
+		if resp.StatusCode == 404 {
+			var altURL string
+			if strings.Contains(targetURL, "/webhook-test/") {
+				altURL = strings.Replace(targetURL, "/webhook-test/", "/webhook/", 1)
+			} else if strings.Contains(targetURL, "/webhook/") {
+				altURL = strings.Replace(targetURL, "/webhook/", "/webhook-test/", 1)
+			}
+			if altURL != "" {
+				if reqAlt, errAlt := http.NewRequest("POST", altURL, bytes.NewBuffer(jsonBytes)); errAlt == nil {
+					reqAlt.Header.Set("Content-Type", "application/json")
+					if respAlt, errDo := client.Do(reqAlt); errDo == nil && respAlt != nil {
+						respAlt.Body.Close()
+					}
+				}
+			}
+		}
 	}
 }
 
 // FetchQR helper function to be called by /api/wa/qr
 func FetchQR() string {
-	// If session doesn't exist or stopped, auto start session
+	// If session doesn't exist, stopped, or failed, auto start session
 	status, _ := provider.GetSessionStatus()
-	if status == "STOPPED" || status == "" {
+	if status == "STOPPED" || status == "" || status == "FAILED" {
+		_ = provider.LogoutSession()
 		_ = provider.StartSession()
 		time.Sleep(1 * time.Second)
 	}

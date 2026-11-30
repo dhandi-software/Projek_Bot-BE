@@ -22,7 +22,9 @@ import (
 
 // StartWebServer menginisialisasi dan menjalankan server Fiber
 func StartWebServer(cfg *config.Config, db *gorm.DB, sheetsProvider *provider.SheetsProvider) {
-	app := fiber.New()
+	app := fiber.New(fiber.Config{
+		BodyLimit: 20 * 1024 * 1024,
+	})
 
 	// Middleware
 	app.Use(cors.New(cors.Config{
@@ -67,6 +69,8 @@ func StartWebServer(cfg *config.Config, db *gorm.DB, sheetsProvider *provider.Sh
 	paymentHandler := handler.NewPaymentHandler(paymentService)
 	browsingHistoryService := service.NewBrowsingHistoryService(db)
 	browsingHistoryHandler := handler.NewBrowsingHistoryHandler(browsingHistoryService)
+	regionService := service.NewRegionService()
+	regionHandler := handler.NewRegionHandler(regionService)
 
 	// Start WAHA Session automatically
 	provider.StartSession()
@@ -157,6 +161,12 @@ func StartWebServer(cfg *config.Config, db *gorm.DB, sheetsProvider *provider.Sh
 	// API Activities
 	api.Get("/activities", activityHandler.GetActivities)
 
+	// API Regions (Countries & States)
+	api.Get("/regions/countries", regionHandler.GetCountries)
+	api.Get("/regions/states", regionHandler.GetStates)
+	api.Get("/customer/countries", regionHandler.GetCountries)
+	api.Get("/customer/states", regionHandler.GetStates)
+
 	// API Config
 	api.Get("/config/spreadsheet", configHandler.GetSpreadsheetID)
 	api.Post("/config/spreadsheet", configHandler.SaveSpreadsheetID)
@@ -188,6 +198,12 @@ func StartWebServer(cfg *config.Config, db *gorm.DB, sheetsProvider *provider.Sh
 	api.Get("/chat/contacts", chatHandler.GetContacts)
 	api.Get("/chat/history/:jid", chatHandler.GetChatHistory)
 	api.Post("/chat/send", chatHandler.SendMessage)
+	api.Post("/sendText", chatHandler.SendMessage)
+	api.Get("/public-url", func(c *fiber.Ctx) error {
+		return c.JSON(fiber.Map{
+			"public_url": handler.GetPublicBackendURL(),
+		})
+	})
 
 	// API Products CRUD
 	api.Get("/products", productHandler.GetProducts)
@@ -235,10 +251,11 @@ func StartWebServer(cfg *config.Config, db *gorm.DB, sheetsProvider *provider.Sh
 		return c.SendString("Server Bot OK!")
 	})
 
-	fmt.Printf("\n🚀 Berhasil! Aplikasi Backend berjalan di: http://localhost:%s\n", cfg.Port)
-	fmt.Printf("🌐 Silakan buka Frontend di: %s\n\n", cfg.ClientURL)
+	fmt.Printf("\nðŸš€ Berhasil! Aplikasi Backend berjalan di: http://localhost:%s\n", cfg.Port)
+	fmt.Printf("ðŸŒ Silakan buka Frontend di: %s\n\n", cfg.ClientURL)
 
 	if err := app.Listen(":" + cfg.Port); err != nil {
 		log.Fatalf("Gagal menjalankan server: %v", err)
 	}
 }
+

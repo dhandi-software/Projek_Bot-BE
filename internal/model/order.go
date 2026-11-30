@@ -15,7 +15,7 @@ type Order struct {
 	OrderNumber     string         `gorm:"type:varchar(100);default:''" json:"order_number"`
 	IdempotencyKey  string         `gorm:"type:varchar(100);uniqueIndex;not null" json:"idempotency_key"`
 	CustomerID      uint           `gorm:"index" json:"customer_id"`
-	UserID          uint           `gorm:"index;default:0" json:"user_id"`
+	UserID          string         `gorm:"type:text;index;default:''" json:"user_id"`
 	CustomerName    string         `gorm:"type:varchar(255);default:''" json:"customer_name"`
 	CustomerEmail   string         `gorm:"type:varchar(255);default:''" json:"customer_email"`
 	CustomerPhone   string         `gorm:"type:varchar(50);default:''" json:"customer_phone"`

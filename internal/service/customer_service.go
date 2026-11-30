@@ -2,6 +2,7 @@ package service
 
 import (
 	"errors"
+	"strings"
 
 	"bot_be/internal/model"
 
@@ -42,7 +43,8 @@ func (s *customerService) RegisterCustomer(cust *model.Customer, rawPassword str
 
 func (s *customerService) GetCustomerByEmail(email string) (*model.Customer, error) {
 	var cust model.Customer
-	if err := s.db.Where("email = ?", email).First(&cust).Error; err != nil {
+	trimmed := strings.TrimSpace(email)
+	if err := s.db.Where("LOWER(email) = LOWER(?)", trimmed).First(&cust).Error; err != nil {
 		return nil, err
 	}
 	return &cust, nil

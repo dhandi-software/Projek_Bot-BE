@@ -337,8 +337,11 @@ func (s *paymentService) CreateCheckoutTransaction(req CreateCheckoutRequest) (*
 	var vaBank string
 
 	paymentMethod = strings.ToLower(strings.TrimSpace(req.PaymentMethod))
+	if paymentMethod == "" {
+		paymentMethod = "va"
+	}
 
-	if paymentMethod == "wallet" || paymentMethod == "qris" || paymentMethod == "" {
+	if paymentMethod == "wallet" || paymentMethod == "qris" {
 		qrisReq := &coreapi.ChargeReq{
 			PaymentType: coreapi.PaymentTypeQris,
 			TransactionDetails: midtrans.TransactionDetails{
@@ -437,12 +440,17 @@ func (s *paymentService) CreateCheckoutTransaction(req CreateCheckoutRequest) (*
 		snapRedirectURL = snapResp.RedirectURL
 	}
 
+	var userIDStr string
+	if req.Customer.CustomerID > 0 {
+		userIDStr = fmt.Sprintf("%d", req.Customer.CustomerID)
+	}
+
 	order := model.Order{
 		OrderID:         orderID,
 		OrderNumber:     orderID,
 		IdempotencyKey:  req.IdempotencyKey,
 		CustomerID:      req.Customer.CustomerID,
-		UserID:          req.Customer.CustomerID,
+		UserID:          userIDStr,
 		CustomerName:    req.Customer.Name,
 		CustomerEmail:   req.Customer.Email,
 		CustomerPhone:   req.Customer.Phone,

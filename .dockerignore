@@ -1,0 +1,7 @@
+.env
+.env.*
+*.env
+credentials.json
+botwa-*.json
+data/
+*.exe

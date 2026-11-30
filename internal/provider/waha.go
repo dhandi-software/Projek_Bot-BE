@@ -3,9 +3,11 @@ package provider
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"io/ioutil"
 	"net/http"
 	"os"
+	"strings"
 )
 
 // WAHA API URL comes from env or defaults to http://waha:3000
@@ -45,27 +47,14 @@ func DoWahaRequest(method, endpoint string, payload []byte) (*http.Response, err
 // StartSession initiates the 'default' session in WAHA
 func StartSession() error {
 	webhookUrl := "http://backend:8080/api/wa/webhook"
-	n8nWebhookUrl := os.Getenv("N8N_WEBHOOK_URL")
-
 	webhooks := []map[string]interface{}{
 		{
 			"url": webhookUrl,
 			"events": []string{
 				"message",
-				"message.any",
 				"session.status",
 			},
 		},
-	}
-
-	if n8nWebhookUrl != "" {
-		webhooks = append(webhooks, map[string]interface{}{
-			"url": n8nWebhookUrl,
-			"events": []string{
-				"message",
-				"message.any",
-			},
-		})
 	}
 
 	payload := map[string]interface{}{
@@ -129,4 +118,33 @@ func LogoutSession() error {
 
 // Latest QR code is kept here to serve the frontend
 var WAQRString string
+
+// SendTextMessage mengirim pesan teks ke ID chat WhatsApp tujuan (nomor HP atau grup)
+func SendTextMessage(chatId string, text string) error {
+	if strings.HasSuffix(chatId, "@s.whatsapp.net") {
+		chatId = strings.Replace(chatId, "@s.whatsapp.net", "@c.us", 1)
+	}
+
+	payload := map[string]interface{}{
+		"session": "default",
+		"chatId":  chatId,
+		"text":    text,
+	}
+	jsonPayload, err := json.Marshal(payload)
+	if err != nil {
+		return err
+	}
+
+	resp, err := DoWahaRequest("POST", "/api/sendText", jsonPayload)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode >= 400 {
+		return fmt.Errorf("gagal mengirim pesan melalui WAHA, status code: %d", resp.StatusCode)
+	}
+
+	return nil
+}
 
